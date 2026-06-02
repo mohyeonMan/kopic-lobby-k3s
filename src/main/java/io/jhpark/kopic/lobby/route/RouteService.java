@@ -41,7 +41,7 @@ public class RouteService {
 		String roomCode = requireRoomCode(request);
 		log.info("route request type=private-join nickname={} roomCode={}", nickname, roomCode);
 		String geId = geDirectory.findGeIdByRoomCode(roomCode)
-				.orElseThrow(() -> LobbyException.routeUnavailable("No ACTIVE GE is available for roomCode"));
+				.orElseThrow(() -> LobbyException.routeUnavailable("No GE is available for roomCode"));
 		log.info("route issued type=private-join geId={} nickname={} roomCode={}", geId, nickname, roomCode);
 		return routeResponse(JOIN_ACTION, nickname, geId, roomCode);
 	}

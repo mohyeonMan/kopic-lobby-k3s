@@ -29,7 +29,7 @@
 - GE의 room actor 처리
 - GE의 `ge:{geId}`, `ge:load`, `quick:available`, `roomcode:{roomCode}` 갱신
 - private roomCode 전역 중복 확보
-- GE reconciliation 및 scale-in DRAINING 처리
+- GE reconciliation 및 scale-in DRAIN 처리
 - client retry 구현
 
 위 항목은 `kopic-ws-k3s`, `kopic-ge-k3s`, client 저장소와의 연동 작업으로 분리한다.
@@ -66,6 +66,7 @@ kopic:
       ge-prefix: ${KOPIC_REDIS_KEY_GE_PREFIX:ge:}
       ge-load: ${KOPIC_REDIS_KEY_GE_LOAD:ge:load}
       quick-available: ${KOPIC_REDIS_KEY_QUICK_AVAILABLE:quick:available}
+      quick-ge-rooms-prefix: ${KOPIC_REDIS_KEY_QUICK_GE_ROOMS_PREFIX:quick:ge:}
       room-code-prefix: ${KOPIC_REDIS_KEY_ROOM_CODE_PREFIX:roomcode:}
   lobby:
     quick-candidate-scan-limit: ${KOPIC_LOBBY_QUICK_CANDIDATE_SCAN_LIMIT:5}
@@ -286,7 +287,7 @@ LobbyExceptionHandler
 책임:
 
 - Redis key 이름과 prefix 설정을 표현한다.
-- `ge-prefix`, `ge-load`, `quick-available`, `room-code-prefix`를 제공한다.
+- `ge-prefix`, `ge-load`, `quick-available`, `quick-ge-rooms-prefix`, `room-code-prefix`를 제공한다.
 
 하지 말아야 할 일:
 
@@ -452,7 +453,7 @@ Redis 조회 key:
 - `quick:available` 후보 조회 개수는 `LobbyProperties.quick-candidate-scan-limit`를 사용한다.
 - `quick:available`의 stale member는 Lobby에서 삭제하지 않는다.
 - `ge:{geId}` 값이 `ACTIVE`인 경우에만 후보로 인정한다.
-- `DRAINING` 또는 key 없음 상태는 후보에서 제외한다.
+- `DRAIN` 또는 key 없음 상태는 후보에서 제외한다.
 - Redis 조회 실패 시 route 발급 실패로 처리한다.
 - Redis에 Lobby 전용 상태를 새로 저장하지 않는다.
 - Lobby는 `ge:{geId}`, `ge:load`, `quick:available`, `roomcode:{roomCode}` 외의 Redis 모델을 사용하지 않는다.
@@ -475,7 +476,7 @@ Redis 조회 key:
 - route 발급 실패 시 `routeToken`을 반환하지 않는다.
 - 실패 응답은 `LobbyExceptionHandler`에서 통일한다.
 - Controller에서 직접 try-catch로 응답을 만들지 않는다.
-- Redis 후보 없음, roomCode 없음, ACTIVE GE 없음은 route 발급 실패로 분류한다.
+- Redis 후보 없음, roomCode 없음, route 가능한 GE 없음은 route 발급 실패로 분류한다.
 - Redis 조회 실패도 route 발급 실패로 분류한다.
 - nickname, roomCode 검증 기준은 확인 필요 항목으로 둔다.
 - HTTP status와 실패 body 형식은 아직 확정하지 않는다.
@@ -532,7 +533,7 @@ Redis 조회 key:
 처리:
 
 - `roomcode:{roomCode}`에서 `geId` 조회
-- ACTIVE 확인
+- ge:{geId} 존재 확인
 - private join action과 roomCode를 포함해 routeToken 발급
 
 응답:
@@ -559,10 +560,10 @@ Redis 조회 key:
 확인할 조건:
 
 - `quick:available` 후보 중 `ge:{geId}`가 `ACTIVE`인 첫 후보를 반환한다.
-- `DRAINING` GE와 key가 없는 GE는 제외한다.
+- `DRAIN` GE와 key가 없는 GE는 제외한다.
 - quick 후보가 없으면 `ge:load` fallback으로 ACTIVE GE를 찾는다.
 - private create는 `ge:load`에서 낮은 score 순으로 ACTIVE GE를 찾는다.
-- private join은 `roomcode:{roomCode}`로 geId를 찾고 ACTIVE 확인을 수행한다.
+- private join은 `roomcode:{roomCode}`로 geId를 찾고 ge:{geId} 존재 확인을 수행한다.
 - roomCode가 없으면 route 발급 실패로 이어질 수 있는 결과를 반환한다.
 - Redis 예외가 발생하면 route 발급 실패로 전파된다.
 - stale `quick:available` member를 삭제하지 않는다.
@@ -791,7 +792,7 @@ SET roomcode:ABCDEF ge-local EX 3600
 - quick route는 join 가능한 quick room GE를 우선 선택한다.
 - quick 후보가 없으면 load가 낮은 ACTIVE GE를 선택한다.
 - private create는 load가 낮은 ACTIVE GE를 선택한다.
-- private join은 roomCode로 GE를 찾고 ACTIVE 확인 후 routeToken을 발급한다.
+- private join은 roomCode로 GE를 찾고 ge:{geId} 존재 확인 후 routeToken을 발급한다.
 - 성공 응답은 `routeToken`만 반환한다.
 - 실패 응답은 `routeToken`을 반환하지 않는다.
 - WS나 GE 책임을 Lobby에 가져오지 않는다.

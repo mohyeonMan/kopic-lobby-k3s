@@ -82,13 +82,13 @@ GE 생존 여부와 신규 배정 가능 여부만 저장한다.
 ```text
 key:   ge:kopic-ge-0
 type:  String
-value: ACTIVE | DRAINING
+value: ACTIVE | DRAIN
 ttl:   10~15s
 ```
 
 - key가 없으면 dead GE로 간주한다.
 - `ACTIVE`이면 신규 route 후보가 될 수 있다.
-- `DRAINING`이면 신규 quick/private create 후보에서 제외한다.
+- `DRAIN`이면 신규 quick/private create 후보에서 제외한다.
 - 진행 중인 기존 room은 GE 로컬 상태로 계속 처리한다.
 
 ### 3.2 `ge:load`
@@ -132,7 +132,7 @@ ZADD quick:available 1769270005000 kopic-ge-1:rid_b
 - score가 낮을수록 먼저 candidate가 된 quick room이다.
 - Lobby는 `ZRANGE quick:available 0 {scanLimit - 1}`로 앞쪽 후보를 짧게 훑는다.
 - Lobby는 member에서 `geId`를 파싱해 해당 GE를 안내한다.
-- 해당 GE가 dead/DRAINING이면 다음 후보를 본다.
+- 해당 GE가 dead/DRAIN이면 다음 후보를 본다.
 - Lobby는 stale member를 삭제하지 않는다. `quick:available`의 등록/삭제는 GE 책임이다.
 - 후보를 `scanLimit`개까지 확인해도 ACTIVE GE가 없으면 `ge:load` fallback으로 넘어간다.
 - GE는 로컬 quick candidate add/remove와 동일한 의미로 Redis 후보를 갱신한다.
@@ -152,7 +152,7 @@ quick room이 계속 join 가능 상태인 참가/퇴장:
 quick room full 또는 종료:
   ZREM quick:available {geId}:{roomId}
 
-GE DRAINING:
+GE DRAIN:
   해당 geId prefix의 후보 제거
 ```
 
@@ -336,7 +336,7 @@ Private join route:
 1. Client -> Lobby: roomCode route 요청
 2. Lobby:
    - GET roomcode:{roomCode} -> geId
-   - ge:{geId}=ACTIVE 확인
+   - ge:{geId} 존재 확인
    - routeToken 생성: action, nickname, roomCode, geId, exp 포함
 3. Client -> WS: routeToken 포함해 연결
 4. WS:
@@ -439,13 +439,13 @@ Sentinel 3
 
 ## 9. Scale-in MVP
 - scale-in migration은 MVP에서 제외한다.
-- `DRAINING` GE는 신규 quick/private create 후보에서 제외한다.
-- DRAINING 시 `quick:available`에서 해당 GE의 room 후보를 제거한다.
-- DRAINING 시 `ge:load`에서도 해당 GE를 제거한다.
+- `DRAIN` GE는 신규 quick/private create 후보에서 제외한다.
+- DRAIN 시 `quick:available`에서 해당 GE의 room 후보를 제거한다.
+- DRAIN 시 `ge:load`에서도 해당 GE를 제거한다.
 - 진행 중인 room/game은 가능한 한 끝까지 유지한다.
 - 게임 종료 후 client에게 이 GE가 종료 예정이며 로비 재입장이 필요하다는 이벤트를 보낸다.
 - client는 Lobby route를 다시 받아 새 GE로 접속한다.
-- `DRAINING` 전환 API는 별도 운영 API로 추가할 예정이다.
+- `DRAIN` 전환 API는 별도 운영 API로 추가할 예정이다.
 
 ## 10. 구현 포인트
 
@@ -454,7 +454,7 @@ Sentinel 3
 - `GeStateRecorder`
   - `ge:{geId}` heartbeat
   - load interval마다 `ge:load` score 갱신
-  - 종료 시 `DRAINING` 마킹 및 `ge:load` 제거
+  - 종료 시 `DRAIN` 마킹 및 `ge:load` 제거
 - `DefaultPrivateRoomCodeStore`
   - `roomcode:{roomCode}` 등록/삭제
   - 주기 reconciliation 시 private roomCode refresh
@@ -505,6 +505,7 @@ kopic:
       ge-prefix: ${KOPIC_REDIS_KEY_GE_PREFIX:ge:}
       ge-load: ${KOPIC_REDIS_KEY_GE_LOAD:ge:load}
       quick-available: ${KOPIC_REDIS_KEY_QUICK_AVAILABLE:quick:available}
+      quick-ge-rooms-prefix: ${KOPIC_REDIS_KEY_QUICK_GE_ROOMS_PREFIX:quick:ge:}
       room-code-prefix: ${KOPIC_REDIS_KEY_ROOM_CODE_PREFIX:roomcode:}
 ```
 

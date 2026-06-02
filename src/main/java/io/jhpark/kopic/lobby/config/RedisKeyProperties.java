@@ -7,6 +7,7 @@ public record RedisKeyProperties(
 		String gePrefix,
 		String geLoad,
 		String quickAvailable,
+		String quickGeRoomsPrefix,
 		String roomCodePrefix
 ) {
 
@@ -16,5 +17,9 @@ public record RedisKeyProperties(
 
 	public String roomCodeKey(String roomCode) {
 		return roomCodePrefix + roomCode;
+	}
+
+	public String quickGeRoomsKey(String geId) {
+		return quickGeRoomsPrefix + geId + ":rooms";
 	}
 }

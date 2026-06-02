@@ -16,6 +16,7 @@ kopic:
       ge-prefix: ${KOPIC_REDIS_KEY_GE_PREFIX:ge:}
       ge-load: ${KOPIC_REDIS_KEY_GE_LOAD:ge:load}
       quick-available: ${KOPIC_REDIS_KEY_QUICK_AVAILABLE:quick:available}
+      quick-ge-rooms-prefix: ${KOPIC_REDIS_KEY_QUICK_GE_ROOMS_PREFIX:quick:ge:}
       room-code-prefix: ${KOPIC_REDIS_KEY_ROOM_CODE_PREFIX:roomcode:}
   lobby:
     quick-candidate-scan-limit: ${KOPIC_LOBBY_QUICK_CANDIDATE_SCAN_LIMIT:5}

@@ -18,10 +18,12 @@ import org.springframework.stereotype.Component;
 public class RedisGeDirectory implements GeDirectory {
 
 	private static final String ACTIVE = "ACTIVE";
+	private static final String DRAIN = "DRAIN";
 
 	private final StringRedisTemplate redisTemplate;
 	private final RedisKeyProperties redisKeyProperties;
 	private final LobbyProperties lobbyProperties;
+	private final RedisGeIndexCleaner geIndexCleaner;
 
 	@Override
 	public Optional<String> findQuickRouteGeId() {
@@ -69,11 +71,19 @@ public class RedisGeDirectory implements GeDirectory {
 				log.warn("ge directory roomCode missing roomCode={}", roomCode);
 				return Optional.empty();
 			}
-			if (!isActive(geId)) {
-				log.warn("ge directory roomCode inactive roomCode={} geId={}", roomCode, geId);
+			String state = geState(geId);
+			if (state == null) {
+				log.error("ge directory roomCode points to missing ge state roomCode={} geId={}", roomCode, geId);
+				geIndexCleaner.cleanupMissingGe(geId);
+				geIndexCleaner.cleanupRoomCodeIfStillMapped(roomCode, geId);
 				return Optional.empty();
 			}
-			log.info("ge directory selected type=private-join source=roomCode roomCode={} geId={}", roomCode, geId);
+			if (!isKnownState(state)) {
+				log.warn("ge directory roomCode points to unknown ge state roomCode={} geId={} state={}",
+						roomCode, geId, state);
+			}
+			log.info("ge directory selected type=private-join source=roomCode roomCode={} geId={} state={}",
+					roomCode, geId, state);
 			return Optional.of(geId);
 		} catch (DataAccessException exception) {
 			log.warn("ge directory lookup failed type=private-join roomCode={}", roomCode, exception);
@@ -96,11 +106,16 @@ public class RedisGeDirectory implements GeDirectory {
 			return Optional.empty();
 		}
 
-		return members.stream()
-				.map(this::parseGeId)
-				.flatMap(Optional::stream)
-				.filter(this::isActive)
-				.findFirst();
+		for (String member : members) {
+			Optional<QuickCandidate> candidate = parseQuickCandidate(member);
+			if (candidate.isEmpty()) {
+				continue;
+			}
+			if (isActiveQuickCandidate(candidate.get())) {
+				return Optional.of(candidate.get().geId());
+			}
+		}
+		return Optional.empty();
 	}
 
 	private Optional<String> findLowestLoadActiveGeId() {
@@ -109,21 +124,66 @@ public class RedisGeDirectory implements GeDirectory {
 			return Optional.empty();
 		}
 
-		return geIds.stream()
-				.filter(this::isActive)
-				.findFirst();
+		for (String geId : geIds) {
+			if (isActiveLoadCandidate(geId)) {
+				return Optional.of(geId);
+			}
+		}
+		return Optional.empty();
 	}
 
-	private Optional<String> parseGeId(String member) {
+	private Optional<QuickCandidate> parseQuickCandidate(String member) {
 		int separatorIndex = member.indexOf(':');
 		if (separatorIndex <= 0) {
 			return Optional.empty();
 		}
-		return Optional.of(member.substring(0, separatorIndex));
+		return Optional.of(new QuickCandidate(member, member.substring(0, separatorIndex)));
 	}
 
-	private boolean isActive(String geId) {
-		String state = redisTemplate.opsForValue().get(redisKeyProperties.geKey(geId));
-		return ACTIVE.equals(state);
+	private boolean isActiveQuickCandidate(QuickCandidate candidate) {
+		String state = geState(candidate.geId());
+		if (ACTIVE.equals(state)) {
+			return true;
+		}
+
+		if (state == null) {
+			log.error("quick candidate points to missing ge state geId={} member={}",
+					candidate.geId(), candidate.member());
+			geIndexCleaner.cleanupMissingGe(candidate.geId(), candidate.member());
+			return false;
+		}
+
+		log.warn("quick candidate skipped non-active ge state geId={} state={} member={}",
+				candidate.geId(), state, candidate.member());
+		geIndexCleaner.cleanupNonActiveGe(candidate.geId(), candidate.member());
+		return false;
+	}
+
+	private boolean isActiveLoadCandidate(String geId) {
+		String state = geState(geId);
+		if (ACTIVE.equals(state)) {
+			return true;
+		}
+
+		if (state == null) {
+			log.error("ge load member points to missing ge state geId={}", geId);
+			geIndexCleaner.cleanupMissingGe(geId);
+			return false;
+		}
+
+		log.warn("ge load member skipped non-active ge state geId={} state={}", geId, state);
+		geIndexCleaner.cleanupNonActiveGe(geId);
+		return false;
+	}
+
+	private String geState(String geId) {
+		return redisTemplate.opsForValue().get(redisKeyProperties.geKey(geId));
+	}
+
+	private boolean isKnownState(String state) {
+		return ACTIVE.equals(state) || DRAIN.equals(state);
+	}
+
+	private record QuickCandidate(String member, String geId) {
 	}
 }
