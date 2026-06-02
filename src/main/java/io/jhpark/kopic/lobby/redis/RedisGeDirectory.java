@@ -71,19 +71,19 @@ public class RedisGeDirectory implements GeDirectory {
 				log.warn("ge directory roomCode missing roomCode={}", roomCode);
 				return Optional.empty();
 			}
-			String state = geState(geId);
-			if (state == null) {
+			Optional<String> state = findGeState(geId);
+			if (state.isEmpty()) {
 				log.error("ge directory roomCode points to missing ge state roomCode={} geId={}", roomCode, geId);
-				geIndexCleaner.cleanupMissingGe(geId);
+				geIndexCleaner.removeRoutableIndexes(geId);
 				geIndexCleaner.cleanupRoomCodeIfStillMapped(roomCode, geId);
 				return Optional.empty();
 			}
-			if (!isKnownState(state)) {
+			if (!isKnownState(state.get())) {
 				log.warn("ge directory roomCode points to unknown ge state roomCode={} geId={} state={}",
-						roomCode, geId, state);
+						roomCode, geId, state.get());
 			}
 			log.info("ge directory selected type=private-join source=roomCode roomCode={} geId={} state={}",
-					roomCode, geId, state);
+					roomCode, geId, state.get());
 			return Optional.of(geId);
 		} catch (DataAccessException exception) {
 			log.warn("ge directory lookup failed type=private-join roomCode={}", roomCode, exception);
@@ -141,43 +141,47 @@ public class RedisGeDirectory implements GeDirectory {
 	}
 
 	private boolean isActiveQuickCandidate(QuickCandidate candidate) {
-		String state = geState(candidate.geId());
-		if (ACTIVE.equals(state)) {
+		Optional<String> state = findGeState(candidate.geId());
+		if (state.isPresent() && isActiveState(state.get())) {
 			return true;
 		}
 
-		if (state == null) {
+		if (state.isEmpty()) {
 			log.error("quick candidate points to missing ge state geId={} member={}",
 					candidate.geId(), candidate.member());
-			geIndexCleaner.cleanupMissingGe(candidate.geId(), candidate.member());
+			geIndexCleaner.removeRoutableIndexes(candidate.geId(), candidate.member());
 			return false;
 		}
 
 		log.warn("quick candidate skipped non-active ge state geId={} state={} member={}",
-				candidate.geId(), state, candidate.member());
-		geIndexCleaner.cleanupNonActiveGe(candidate.geId(), candidate.member());
+				candidate.geId(), state.get(), candidate.member());
+		geIndexCleaner.removeRoutableIndexes(candidate.geId(), candidate.member());
 		return false;
 	}
 
 	private boolean isActiveLoadCandidate(String geId) {
-		String state = geState(geId);
-		if (ACTIVE.equals(state)) {
+		Optional<String> state = findGeState(geId);
+		if (state.isPresent() && isActiveState(state.get())) {
 			return true;
 		}
 
-		if (state == null) {
+		if (state.isEmpty()) {
 			log.error("ge load member points to missing ge state geId={}", geId);
-			geIndexCleaner.cleanupMissingGe(geId);
+			geIndexCleaner.removeRoutableIndexes(geId);
 			return false;
 		}
 
-		log.warn("ge load member skipped non-active ge state geId={} state={}", geId, state);
-		geIndexCleaner.cleanupNonActiveGe(geId);
+		log.warn("ge load member skipped non-active ge state geId={} state={}", geId, state.get());
+		geIndexCleaner.removeRoutableIndexes(geId);
 		return false;
 	}
 
-	private String geState(String geId) {
-		return redisTemplate.opsForValue().get(redisKeyProperties.geKey(geId));
+	private Optional<String> findGeState(String geId) {
+		return Optional.ofNullable(redisTemplate.opsForValue().get(redisKeyProperties.geKey(geId)));
+	}
+
+	private boolean isActiveState(String state) {
+		return ACTIVE.equals(state);
 	}
 
 	private boolean isKnownState(String state) {

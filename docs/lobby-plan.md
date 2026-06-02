@@ -133,7 +133,7 @@ ZADD quick:available 1769270005000 kopic-ge-1:rid_b
 - Lobby는 `ZRANGE quick:available 0 {scanLimit - 1}`로 앞쪽 후보를 짧게 훑는다.
 - Lobby는 member에서 `geId`를 파싱해 해당 GE를 안내한다.
 - 해당 GE가 dead/DRAIN이면 다음 후보를 본다.
-- Lobby는 stale member를 삭제하지 않는다. `quick:available`의 등록/삭제는 GE 책임이다.
+- Lobby는 dead/DRAIN GE 후보를 발견하면 해당 GE의 routable index를 best-effort로 정리한다.
 - 후보를 `scanLimit`개까지 확인해도 ACTIVE GE가 없으면 `ge:load` fallback으로 넘어간다.
 - GE는 로컬 quick candidate add/remove와 동일한 의미로 Redis 후보를 갱신한다.
 
@@ -534,7 +534,7 @@ kopic:
 - Redis 장애 중 Lobby 신규 route가 degraded 응답을 반환하는지 확인
 
 ## 13. 완료 기준
-- Redis key 종류가 `ge:{geId}`, `ge:load`, `quick:available`, `roomcode:{roomCode}`로 제한된다.
+- Redis key 종류가 `ge:{geId}`, `ge:load`, `quick:available`, `quick:ge:{geId}:rooms`, `roomcode:{roomCode}`로 제한된다.
 - Lobby pod를 여러 개 띄워도 local state 없이 동일하게 동작한다.
 - quick route는 join 가능한 quick room이 있는 GE를 우선 안내한다.
 - quick 후보가 없으면 load가 낮은 ACTIVE GE를 안내한다.

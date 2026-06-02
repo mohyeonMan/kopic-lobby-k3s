@@ -451,12 +451,12 @@ Redis 조회 key:
 - Redis 접근은 `RedisGeDirectory`로 제한한다.
 - Redis key 이름과 prefix는 `RedisKeyProperties`에서 가져온다.
 - `quick:available` 후보 조회 개수는 `LobbyProperties.quick-candidate-scan-limit`를 사용한다.
-- `quick:available`의 stale member는 Lobby에서 삭제하지 않는다.
+- `quick:available`의 stale member는 dead/DRAIN GE 후보를 발견한 경우 best-effort로 삭제한다.
 - `ge:{geId}` 값이 `ACTIVE`인 경우에만 후보로 인정한다.
 - `DRAIN` 또는 key 없음 상태는 후보에서 제외한다.
 - Redis 조회 실패 시 route 발급 실패로 처리한다.
 - Redis에 Lobby 전용 상태를 새로 저장하지 않는다.
-- Lobby는 `ge:{geId}`, `ge:load`, `quick:available`, `roomcode:{roomCode}` 외의 Redis 모델을 사용하지 않는다.
+- Lobby는 `ge:{geId}`, `ge:load`, `quick:available`, `quick:ge:{geId}:rooms`, `roomcode:{roomCode}` 외의 Redis 모델을 사용하지 않는다.
 - Redis directory는 source of truth가 아니며, GE 로컬 room state에서 재생성 가능한 파생 인덱스로 본다.
 
 ## 11. routeToken 발급 규칙
@@ -566,7 +566,7 @@ Redis 조회 key:
 - private join은 `roomcode:{roomCode}`로 geId를 찾고 ge:{geId} 존재 확인을 수행한다.
 - roomCode가 없으면 route 발급 실패로 이어질 수 있는 결과를 반환한다.
 - Redis 예외가 발생하면 route 발급 실패로 전파된다.
-- stale `quick:available` member를 삭제하지 않는다.
+- stale `quick:available` member는 dead/DRAIN GE 후보를 발견한 경우 best-effort로 삭제한다.
 - 문서에 없는 Redis key를 접근하지 않는다.
 
 ### RouteTokenIssuer 테스트

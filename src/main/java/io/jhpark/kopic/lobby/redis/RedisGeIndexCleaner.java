@@ -25,22 +25,6 @@ class RedisGeIndexCleaner {
 	private final StringRedisTemplate redisTemplate;
 	private final RedisKeyProperties redisKeyProperties;
 
-	void cleanupMissingGe(String geId) {
-		cleanupRoutableIndexes(geId, Set.of());
-	}
-
-	void cleanupMissingGe(String geId, String knownQuickMember) {
-		cleanupRoutableIndexes(geId, Set.of(knownQuickMember));
-	}
-
-	void cleanupNonActiveGe(String geId) {
-		cleanupRoutableIndexes(geId, Set.of());
-	}
-
-	void cleanupNonActiveGe(String geId, String knownQuickMember) {
-		cleanupRoutableIndexes(geId, Set.of(knownQuickMember));
-	}
-
 	void cleanupRoomCodeIfStillMapped(String roomCode, String geId) {
 		try {
 			String roomCodeKey = redisKeyProperties.roomCodeKey(roomCode);
@@ -53,7 +37,15 @@ class RedisGeIndexCleaner {
 		}
 	}
 
-	private void cleanupRoutableIndexes(String geId, Set<String> knownQuickMembers) {
+	void removeRoutableIndexes(String geId) {
+		removeRoutableIndexes(geId, Set.of());
+	}
+
+	void removeRoutableIndexes(String geId, String knownQuickMember) {
+		removeRoutableIndexes(geId, Set.of(knownQuickMember));
+	}
+
+	private void removeRoutableIndexes(String geId, Set<String> knownQuickMembers) {
 		removeGeLoadMember(geId);
 		cleanupQuickIndexes(geId, knownQuickMembers);
 	}
